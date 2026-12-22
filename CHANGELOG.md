@@ -8,6 +8,23 @@ All notable changes to `stellar-forge` are documented in this file.
 
 - Release publishing fan-out for crates.io, Homebrew tap, APT via Cloudsmith, and Snap Store, with
   channel failures reported in a release summary instead of blocking GitHub Release binaries.
+- Mainnet/pubnet confirmation guard: value-moving commands (`token create`/`mint`/`burn`,
+  `token freeze`/`unfreeze`, `token clawback`, `wallet pay`, batch payments, and smart-wallet policy
+  sends) now refuse to run on a `pubnet`/`mainnet` network unless `--yes` is passed. Dry-runs and
+  SEP-7/build-only previews are still allowed.
+
+### Changed
+
+- Replaced the heavy async `reqwest` HTTP client with the lightweight blocking `ureq` client,
+  dropping the `tokio`/`hyper`/`quinn` (QUIC) dependency stack and shrinking the build graph.
+- Swapped the `cargo audit` security gate for `cargo deny check advisories` with a reviewed
+  `deny.toml`, so documented, fix-less advisories can be acknowledged instead of leaving CI red.
+
+### Fixed
+
+- `amount_to_stroops` now rejects non-numeric amounts (e.g. `abc`, `1,000`, `+5`, `1e3`) up front
+  instead of forwarding malformed values to the `stellar` CLI.
+- Removed the redundant `package.homepage` manifest key that triggered a Cargo warning on every build.
 
 ## 0.1.0 - 2026-06-02
 

@@ -1,6 +1,5 @@
 use crate::cli::GlobalOptions;
 use anyhow::{Context, Result, anyhow, bail};
-use reqwest::blocking::Client;
 use serde::Serialize;
 use serde_json::Value;
 use shell_escape::escape;
@@ -12,7 +11,8 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use ureq::Agent;
 use url::Url;
 
 #[derive(Debug, Clone)]
@@ -20,7 +20,7 @@ pub struct AppContext {
     pub cwd: PathBuf,
     pub manifest_path: PathBuf,
     pub globals: GlobalOptions,
-    client: Client,
+    agent: Agent,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -81,15 +81,15 @@ impl AppContext {
             Some(path) => cwd.join(path),
             None => cwd.join("stellarforge.toml"),
         };
-        let client = Client::builder()
-            .timeout(std::time::Duration::from_secs(8))
+        let agent: Agent = Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(8)))
             .build()
-            .context("failed to build HTTP client")?;
+            .into();
         Ok(Self {
             cwd,
             manifest_path,
             globals: globals.clone(),
-            client,
+            agent,
         })
     }
 
@@ -207,25 +207,22 @@ impl AppContext {
     }
 
     pub fn get_json(&self, url: &Url) -> Result<Value> {
-        self.client
-            .get(url.clone())
-            .send()
-            .with_context(|| format!("failed to GET {url}"))?
-            .error_for_status()
+        self.agent
+            .get(url.as_str())
+            .call()
             .with_context(|| format!("request to {url} failed"))?
-            .json()
+            .body_mut()
+            .read_json::<Value>()
             .with_context(|| format!("invalid JSON from {url}"))
     }
 
     pub fn post_json(&self, url: &Url, body: &Value) -> Result<Value> {
-        self.client
-            .post(url.clone())
-            .json(body)
-            .send()
-            .with_context(|| format!("failed to POST {url}"))?
-            .error_for_status()
+        self.agent
+            .post(url.as_str())
+            .send_json(body)
             .with_context(|| format!("request to {url} failed"))?
-            .json()
+            .body_mut()
+            .read_json::<Value>()
             .with_context(|| format!("invalid JSON from {url}"))
     }
 }
@@ -465,9 +462,7 @@ mod tests {
                 dry_run,
                 ..Default::default()
             },
-            client: reqwest::blocking::Client::builder()
-                .build()
-                .expect("test client should build"),
+            agent: Agent::config_builder().build().into(),
         }
     }
 

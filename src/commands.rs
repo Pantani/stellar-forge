@@ -2005,7 +2005,7 @@ fn dev_snapshot_load(context: &AppContext, args: &DevSnapshotLoadArgs) -> Result
     ));
     report.next = vec![
         format!("stellar forge release verify {env}"),
-        format!("stellar forge events status"),
+        "stellar forge events status".to_string(),
     ];
     report.data = Some(json!({
         "name": name,
@@ -6106,6 +6106,25 @@ fn release_resources(manifest: &Manifest, env: &str) -> (Vec<String>, Vec<String
     release::release_resources(manifest, env)
 }
 
+/// Refuse value-moving operations on a mainnet/pubnet network unless the user
+/// explicitly confirms with `--yes`. Dry-runs are always allowed because they
+/// never submit a transaction, so previews of mainnet actions stay possible.
+fn ensure_mainnet_write_confirmed(
+    context: &AppContext,
+    network_name: &str,
+    network_kind: &str,
+) -> Result<()> {
+    if context.globals.dry_run || context.globals.yes {
+        return Ok(());
+    }
+    if matches!(network_kind, "pubnet" | "mainnet") {
+        bail!(
+            "value-moving operation refused on pubnet `{network_name}`; re-run with `--yes` to confirm this mainnet action"
+        );
+    }
+    Ok(())
+}
+
 fn amount_to_stroops(input: &str, decimals: u32) -> Result<String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
@@ -6121,6 +6140,12 @@ fn amount_to_stroops(input: &str, decimals: u32) -> Result<String> {
     }
     let whole = parts[0];
     let fraction = parts.get(1).copied().unwrap_or("");
+    if whole.is_empty() || !whole.bytes().all(|byte| byte.is_ascii_digit()) {
+        bail!("invalid amount `{input}`: the whole part must be digits only");
+    }
+    if !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
+        bail!("invalid amount `{input}`: the fractional part must be digits only");
+    }
     if fraction.len() > decimals as usize {
         bail!("amount `{input}` has more than {decimals} decimal places");
     }
@@ -6381,6 +6406,22 @@ name = "qux-main"
                 .expect_err("negative amounts should fail")
                 .to_string()
                 .contains("negative amounts are not supported")
+        );
+
+        for junk in ["abc", "1,000", "+5", "1e3", "1.2.3", "0x10"] {
+            let error = amount_to_stroops(junk, 7)
+                .expect_err("non-numeric amounts should fail")
+                .to_string();
+            assert!(
+                error.contains("invalid amount") || error.contains("invalid decimal amount"),
+                "`{junk}` should be rejected as non-numeric, got: {error}"
+            );
+        }
+        assert!(
+            amount_to_stroops(".5", 7)
+                .expect_err("missing whole part should fail")
+                .to_string()
+                .contains("whole part must be digits only")
         );
     }
 
