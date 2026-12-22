@@ -1,5 +1,7 @@
 # stellar-forge
 
+[![codecov](https://codecov.io/gh/Pantani/stellar-forge/graph/badge.svg)](https://codecov.io/gh/Pantani/stellar-forge)
+
 `stellar-forge` is a Rust CLI for manifest-driven Stellar workspaces.
 
 It keeps desired project state in `stellarforge.toml`, persists observed deployment state in
