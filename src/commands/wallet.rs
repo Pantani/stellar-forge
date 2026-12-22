@@ -1232,10 +1232,15 @@ pub(super) fn wallet_pay(context: &AppContext, args: &WalletPayArgs) -> Result<C
     let mut report = CommandReport::new("wallet.pay");
     let manifest = load_manifest(context)?;
     let lockfile = load_lockfile(context)?;
-    let env = manifest
-        .active_network(context.globals.network.as_deref())?
-        .0
-        .to_string();
+    let (env, network_kind) = {
+        let (name, network) = manifest.active_network(context.globals.network.as_deref())?;
+        (name.to_string(), network.kind.clone())
+    };
+    // sep7/build-only only prepare a URI or unsigned tx for offline signing; a
+    // real submission (classic or relayer) on mainnet needs explicit confirmation.
+    if !args.sep7 && !args.build_only {
+        ensure_mainnet_write_confirmed(context, &env, &network_kind)?;
+    }
     let plan = payment_plan(context, &mut report, &manifest, &lockfile, &env, args)?;
     report.network = Some(env.clone());
     if args.sep7 {
@@ -3170,10 +3175,13 @@ fn wallet_smart_policy_invoke(
     let mut report = CommandReport::new(format!("wallet.smart.policy.{fn_name}"));
     let manifest = load_manifest(context)?;
     let lockfile = load_lockfile(context)?;
-    let env = manifest
-        .active_network(context.globals.network.as_deref())?
-        .0
-        .to_string();
+    let (env, network_kind) = {
+        let (name, network) = manifest.active_network(context.globals.network.as_deref())?;
+        (name.to_string(), network.kind.clone())
+    };
+    if !build_only {
+        ensure_mainnet_write_confirmed(context, &env, &network_kind)?;
+    }
     let details =
         smart_wallet_policy_details(&context.project_root(), &manifest, &lockfile, &env, name)?;
     let source_identity = smart_wallet_policy_source(&manifest, &details, source)?;
