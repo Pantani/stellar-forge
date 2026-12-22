@@ -78,10 +78,11 @@ fn token_create(context: &AppContext, args: &TokenCreateArgs) -> Result<CommandR
     let mut report = CommandReport::new("token.create");
     validate_single_path_segment("token name", &args.name)?;
     let mut manifest = load_manifest(context)?;
-    let env = manifest
-        .active_network(context.globals.network.as_deref())?
-        .0
-        .to_string();
+    let (env, network_kind) = {
+        let (name, network) = manifest.active_network(context.globals.network.as_deref())?;
+        (name.to_string(), network.kind.clone())
+    };
+    ensure_mainnet_write_confirmed(context, &env, &network_kind)?;
     ensure_identity_manifest_entries(&mut manifest, &args.issuer);
     ensure_identity_manifest_entries(&mut manifest, &args.distribution);
     let code = args
@@ -386,10 +387,11 @@ fn token_airdrop_rewrite_report(report: &mut CommandReport, token: &str, from: &
 
 fn token_mint(context: &AppContext, args: &TokenMoveArgs) -> Result<CommandReport> {
     let manifest = load_manifest(context)?;
-    let env = manifest
-        .active_network(context.globals.network.as_deref())?
-        .0
-        .to_string();
+    let (env, network_kind) = {
+        let (name, network) = manifest.active_network(context.globals.network.as_deref())?;
+        (name.to_string(), network.kind.clone())
+    };
+    ensure_mainnet_write_confirmed(context, &env, &network_kind)?;
     let token = manifest
         .tokens
         .get(&args.name)
@@ -432,10 +434,11 @@ fn token_transfer(context: &AppContext, args: &TokenMoveArgs) -> Result<CommandR
 
 fn token_burn(context: &AppContext, args: &TokenBurnArgs) -> Result<CommandReport> {
     let manifest = load_manifest(context)?;
-    let env = manifest
-        .active_network(context.globals.network.as_deref())?
-        .0
-        .to_string();
+    let (env, network_kind) = {
+        let (name, network) = manifest.active_network(context.globals.network.as_deref())?;
+        (name.to_string(), network.kind.clone())
+    };
+    ensure_mainnet_write_confirmed(context, &env, &network_kind)?;
     let token = manifest
         .tokens
         .get(&args.name)
@@ -838,10 +841,11 @@ fn token_authorization(
             "token `{name}` does not support freeze/unfreeze via trustline authorization; set `auth_required = true` and `auth_revocable = true` in the manifest"
         );
     }
-    let env = manifest
-        .active_network(context.globals.network.as_deref())?
-        .0
-        .to_string();
+    let (env, network_kind) = {
+        let (name, network) = manifest.active_network(context.globals.network.as_deref())?;
+        (name.to_string(), network.kind.clone())
+    };
+    ensure_mainnet_write_confirmed(context, &env, &network_kind)?;
     let issuer = resolve_identity_name(Some(&manifest), &token.issuer)
         .unwrap_or_else(|| "issuer".to_string());
     let holder_address = resolve_address(context, &mut report, Some(&manifest), holder)?;
@@ -889,10 +893,11 @@ fn token_clawback(
     if !token.clawback_enabled {
         bail!("token `{name}` does not have `clawback_enabled = true` in the manifest");
     }
-    let env = manifest
-        .active_network(context.globals.network.as_deref())?
-        .0
-        .to_string();
+    let (env, network_kind) = {
+        let (name, network) = manifest.active_network(context.globals.network.as_deref())?;
+        (name.to_string(), network.kind.clone())
+    };
+    ensure_mainnet_write_confirmed(context, &env, &network_kind)?;
     let issuer = resolve_identity_name(Some(&manifest), &token.issuer)
         .unwrap_or_else(|| "issuer".to_string());
     let from_address = resolve_address(context, &mut report, Some(&manifest), from)?;
