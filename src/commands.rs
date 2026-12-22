@@ -2005,7 +2005,7 @@ fn dev_snapshot_load(context: &AppContext, args: &DevSnapshotLoadArgs) -> Result
     ));
     report.next = vec![
         format!("stellar forge release verify {env}"),
-        format!("stellar forge events status"),
+        "stellar forge events status".to_string(),
     ];
     report.data = Some(json!({
         "name": name,
